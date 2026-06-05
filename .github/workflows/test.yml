@@ -1,0 +1,49 @@
+name: CI
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          pip install .
+          playwright install chromium
+      - name: Create a test HTML
+        run: |
+          cat > /tmp/test.html << 'EOF'
+          <!DOCTYPE html>
+          <html><head><style>
+            .slide { width:100vw; height:100vh; display:flex;
+                     align-items:center; justify-content:center;
+                     font-size:3rem; background:#1a1a2e; color:#eee; }
+          </style></head><body>
+          <div class="slides">
+            <div class="slide slide-cover active">Slide 1</div>
+            <div class="slide">Slide 2</div>
+            <div class="slide">Slide 3</div>
+          </div>
+          <script>
+            const slides = document.querySelectorAll('.slide');
+            let current = 0;
+            function showSlide(i) {
+              slides.forEach((s,idx) => s.classList.toggle('active', idx===i));
+              current = i;
+            }
+            document.addEventListener('keydown', e => {
+              if (e.key==='ArrowRight') showSlide(Math.min(current+1,slides.length-1));
+              if (e.key==='ArrowLeft') showSlide(Math.max(current-1,0));
+            });
+          </script></body></html>
+          EOF
+      - name: Run conversion
+        run: |
+          html2pdf /tmp/test.html /tmp/result.pdf
+      - name: Verify output
+        run: |
+          ls -lh /tmp/result.pdf
+          python3 -c "from PIL import Image; import io; from PyPDF2 import PdfReader; r=PdfReader('/tmp/result.pdf'); assert len(r.pages)>=3, 'Expected ≥3 pages'"
